@@ -1,0 +1,49 @@
+[workspace]
+resolver = "3"
+members = ["crates/things-cloud", "crates/things-core", "crates/things-dev", "crates/things-win"]
+default-members = ["crates/things-cloud", "crates/things-core", "crates/things-dev", "crates/things-win"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+things-cloud = { path = "crates/things-cloud" }
+things-core = { path = "crates/things-core" }
+
+anyhow = "1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4.45", features = ["serde", "clock"] }
+tokio = { version = "1.54", features = ["rt-multi-thread", "time", "sync", "macros"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "json", "gzip", "charset", "system-proxy"] }
+rusqlite = { version = "0.41.1", features = ["bundled"] }
+async-channel = "2.5"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["v4"] }
+sha1 = "0.10"
+crc32fast = "1.5"
+urlencoding = "2.1"
+dirs = "6"
+
+[profile.dev.package]
+# Keep the UI responsive in debug builds.
+gpui-pre = { opt-level = 3 }
+gpui-pre-windows = { opt-level = 3 }
+gpui-component = { opt-level = 3 }
+taffy = { opt-level = 3 }
+resvg = { opt-level = 3 }
+ttf-parser = { opt-level = 3 }
+rustybuzz = { opt-level = 3 }
+sha1 = { opt-level = 3 }
+crc32fast = { opt-level = 3 }
+libsqlite3-sys = { opt-level = 3 }
+
+[profile.release]
+lto = "thin"
+codegen-units = 4

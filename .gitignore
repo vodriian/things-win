@@ -1,0 +1,9 @@
+/target/
+# Captures of a real Things Cloud history: personal data, never commit.
+/fixtures/private/
+*.db
+*.db-wal
+*.db-shm
+
+# Machine-specific Claude Code permissions
+/.claude/settings.local.json

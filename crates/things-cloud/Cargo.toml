@@ -1,0 +1,27 @@
+[package]
+name = "things-cloud"
+description = "Things Cloud protocol: wire types, IDs, notes and an async read client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# Enables Client::commit. Off by default: v1 builds cannot write to Things Cloud.
+writes = []
+
+[dependencies]
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+reqwest.workspace = true
+tracing.workspace = true
+sha1.workspace = true
+crc32fast.workspace = true
+urlencoding.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
