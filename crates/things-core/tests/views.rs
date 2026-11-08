@@ -86,6 +86,11 @@ fn fixture() -> Snapshot {
         task("r1", "Repeat template", json!({"rr":{"tp":0,"fu":16,"fa":1},"sr":day(0)})),
         task("r2", "Repeat instance", json!({"rt":["r1"],"sr":day(0)})),
         // Trash: task, and a trashed project with a child that should not double-list
+        task("dl1", "Overdue deadline", json!({"dd":day(-2)})),
+        task("dl2", "Due today", json!({"dd":day(0),"ix":1})),
+        task("dl3", "Due next month", json!({"dd":day(40)})),
+        task("dl4", "Done with deadline", json!({"dd":day(1),"ss":3,"sp":CD})),
+        task("PDL", "Project with deadline", json!({"tp":1,"dd":day(3)})),
         task("x1", "Trashed task", json!({"tr":true,"md":CD + 5.0})),
         task("XP", "Trashed project", json!({"tp":1,"tr":true,"md":CD + 1.0})),
         task("x2", "Child of trashed project", json!({"pr":["XP"],"tr":true})),
@@ -275,4 +280,27 @@ fn someday_items_are_set_aside_on_area_project_and_tag_pages() {
     let dream = ViewId::Project(cid("PSOME").into());
     assert!(section_titles(&snap, &dream, SectionKind::Someday).is_empty());
     assert_eq!(section_titles(&snap, &dream, SectionKind::Plain), ["In someday project"]);
+}
+
+#[test]
+fn deadlines_list_is_chronological_with_overdue_first() {
+    let snap = fixture();
+    let vm = views::view(&snap, &ViewId::Deadlines, today());
+    let sections: Vec<(String, Vec<String>)> = vm
+        .sections
+        .iter()
+        .map(|s| {
+            (s.title.clone().unwrap(), s.rows.iter().map(|id| snap.task(id).unwrap().title.clone()).collect())
+        })
+        .collect();
+    assert_eq!(sections[0], ("Overdue".to_string(), vec!["Overdue deadline".to_string()]));
+    assert_eq!(sections[1], ("Today".to_string(), vec!["Due today".to_string()]));
+    assert_eq!(sections[2].1, ["Project with deadline"], "projects with deadlines are listed");
+    assert!(matches!(vm.sections.last().unwrap().kind, SectionKind::Month { .. }));
+    let all = titles(&snap, &ViewId::Deadlines);
+    assert!(!all.contains(&"Done with deadline".to_string()), "completed items are left out");
+
+    let c = views::counts(&snap, today());
+    assert_eq!(c.deadlines_due, 2, "overdue + due today");
+    assert_eq!(ViewId::parse("Deadlines"), Some(ViewId::Deadlines));
 }

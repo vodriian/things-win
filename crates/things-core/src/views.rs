@@ -19,6 +19,7 @@ pub enum ViewId {
     Upcoming,
     Anytime,
     Someday,
+    Deadlines,
     Logbook,
     Trash,
     Project(Id),
@@ -28,13 +29,14 @@ pub enum ViewId {
 }
 
 impl ViewId {
-    pub fn fixed() -> [ViewId; 7] {
+    pub fn fixed() -> [ViewId; 8] {
         [
             ViewId::Inbox,
             ViewId::Today,
             ViewId::Upcoming,
             ViewId::Anytime,
             ViewId::Someday,
+            ViewId::Deadlines,
             ViewId::Logbook,
             ViewId::Trash,
         ]
@@ -47,6 +49,7 @@ impl ViewId {
             "upcoming" => ViewId::Upcoming,
             "anytime" => ViewId::Anytime,
             "someday" => ViewId::Someday,
+            "deadlines" => ViewId::Deadlines,
             "logbook" => ViewId::Logbook,
             "trash" => ViewId::Trash,
             _ => return None,
@@ -66,6 +69,8 @@ pub enum SectionKind {
     Projects,
     /// Someday items on an area, project or tag page; collapsed by default.
     Someday,
+    /// Deadlines that have passed.
+    Overdue,
 }
 
 #[derive(Debug, Clone)]
@@ -94,6 +99,8 @@ pub struct Counts {
     pub today: usize,
     /// Today items whose deadline has passed or is today.
     pub today_due: usize,
+    /// Open items whose deadline has passed or is today.
+    pub deadlines_due: usize,
 }
 
 pub fn counts(snap: &Snapshot, today: NaiveDate) -> Counts {
@@ -105,6 +112,7 @@ pub fn counts(snap: &Snapshot, today: NaiveDate) -> Counts {
             .iter()
             .filter(|t| t.deadline.is_some_and(|d| d <= today))
             .count(),
+        deadlines_due: deadline_items(snap).filter(|t| t.deadline.is_some_and(|d| d <= today)).count(),
     }
 }
 
@@ -115,6 +123,7 @@ pub fn view(snap: &Snapshot, id: &ViewId, today: NaiveDate) -> ViewModel {
         ViewId::Upcoming => ("Upcoming".to_owned(), upcoming_view(snap, today)),
         ViewId::Anytime => ("Anytime".to_owned(), anytime_view(snap, today)),
         ViewId::Someday => ("Someday".to_owned(), someday_view(snap)),
+        ViewId::Deadlines => ("Deadlines".to_owned(), deadlines_view(snap, today)),
         ViewId::Logbook => ("Logbook".to_owned(), logbook_view(snap, today)),
         ViewId::Trash => ("Trash".to_owned(), trash_view(snap)),
         ViewId::Project(p) => (
@@ -191,6 +200,42 @@ fn upcoming_view(snap: &Snapshot, today: NaiveDate) -> Vec<Section> {
                 kind,
                 rows: vec![task.id.clone()],
             }),
+        }
+    }
+    sections
+}
+
+/// Open to-dos and projects that have a deadline.
+fn deadline_items(snap: &Snapshot) -> impl Iterator<Item = &Task> {
+    snap.tasks
+        .values()
+        .filter(move |t| listable(t) && t.deadline.is_some() && snap.container_is_active(t))
+}
+
+/// Everything with a deadline, earliest first: Overdue, then by day for the
+/// coming week, then by month.
+fn deadlines_view(snap: &Snapshot, today: NaiveDate) -> Vec<Section> {
+    let mut items: Vec<&Task> = deadline_items(snap).collect();
+    items.sort_by_key(|t| (t.deadline, t.index, t.title.clone()));
+
+    let week_end = today + Duration::days(7);
+    let mut sections: Vec<Section> = Vec::new();
+    for task in items {
+        let day = task.deadline.expect("filtered on deadline");
+        let (kind, title) = if day < today {
+            (SectionKind::Overdue, "Overdue".to_string())
+        } else if day <= week_end {
+            let kind = SectionKind::Day(day);
+            let title = section_title(&kind, today);
+            (kind, title)
+        } else {
+            let kind = SectionKind::Month { year: day.year(), month: day.month() };
+            let title = section_title(&kind, today);
+            (kind, title)
+        };
+        match sections.last_mut() {
+            Some(last) if last.kind == kind => last.rows.push(task.id.clone()),
+            _ => sections.push(Section { kind, title: Some(title), rows: vec![task.id.clone()] }),
         }
     }
     sections
@@ -510,6 +555,7 @@ pub fn section_title(kind: &SectionKind, today: NaiveDate) -> String {
             if *year == today.year() { first.format("%B").to_string() } else { first.format("%B %Y").to_string() }
         }
         SectionKind::Evening => "This Evening".into(),
+        SectionKind::Overdue => "Overdue".into(),
         _ => String::new(),
     }
 }

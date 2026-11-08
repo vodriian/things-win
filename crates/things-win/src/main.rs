@@ -4,6 +4,7 @@
 //! everything and can complete and add to-dos once editing is turned on.
 
 mod app_state;
+mod assets;
 mod autostart;
 mod demo;
 mod notify;
@@ -52,7 +53,7 @@ fn main() {
     tracing::info!(version = env!("CARGO_PKG_VERSION"), start_minimized, "starting");
 
     application()
-        .with_assets(assets::AllAssets)
+        .with_assets(crate::assets::AppAssets)
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
             init(cx);

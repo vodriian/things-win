@@ -53,6 +53,7 @@ actions!(
         ShowSomeday,
         ShowLogbook,
         ShowTrash,
+        ShowDeadlines,
     ]
 );
 
@@ -86,6 +87,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-5", ShowSomeday, Some(CONTEXT)),
         KeyBinding::new("ctrl-6", ShowLogbook, Some(CONTEXT)),
         KeyBinding::new("ctrl-7", ShowTrash, Some(CONTEXT)),
+        KeyBinding::new("ctrl-8", ShowDeadlines, Some(CONTEXT)),
     ]);
 }
 
@@ -97,6 +99,7 @@ fn accent(view: &ViewId) -> Hsla {
         ViewId::Upcoming => rgb(0xE5484D).into(),
         ViewId::Anytime => rgb(0x1FA391).into(),
         ViewId::Someday => rgb(0xC2A26B).into(),
+        ViewId::Deadlines => rgb(0xE5484D).into(),
         ViewId::Logbook => rgb(0x30A46C).into(),
         ViewId::Trash => rgb(0x8B8D98).into(),
         ViewId::Project(_) => rgb(0x2F80ED).into(),
@@ -114,6 +117,14 @@ fn evening_color() -> Hsla {
     rgb(0x5B6CD8).into()
 }
 
+/// The icon element for a list; Deadlines uses our own flag drawing.
+fn view_icon_el(view: &ViewId) -> Icon {
+    match view {
+        ViewId::Deadlines => Icon::empty().path(crate::assets::DEADLINE_FLAG),
+        other => Icon::new(view_icon(other)),
+    }
+}
+
 fn view_icon(view: &ViewId) -> IconName {
     match view {
         ViewId::Inbox => IconName::Inbox,
@@ -121,6 +132,7 @@ fn view_icon(view: &ViewId) -> IconName {
         ViewId::Upcoming => IconName::CalendarDays,
         ViewId::Anytime => IconName::Layers,
         ViewId::Someday => IconName::Archive,
+        ViewId::Deadlines => IconName::Flag,
         ViewId::Logbook => IconName::BookCheck,
         ViewId::Trash => IconName::Trash,
         ViewId::Project(_) => IconName::CircleDashed,
@@ -661,6 +673,7 @@ impl Render for MainView {
             .on_action(cx.listener(|this, _: &ShowSomeday, w, cx| this.navigate(ViewId::Someday, w, cx)))
             .on_action(cx.listener(|this, _: &ShowLogbook, w, cx| this.navigate(ViewId::Logbook, w, cx)))
             .on_action(cx.listener(|this, _: &ShowTrash, w, cx| this.navigate(ViewId::Trash, w, cx)))
+            .on_action(cx.listener(|this, _: &ShowDeadlines, w, cx| this.navigate(ViewId::Deadlines, w, cx)))
             .child(
                 TitleBar::new().child(
                     h_flex()
@@ -690,11 +703,12 @@ impl MainView {
             match v {
                 ViewId::Inbox if counts.inbox > 0 => Some((counts.inbox, false)),
                 ViewId::Today if counts.today > 0 => Some((counts.today, counts.today_due > 0)),
+                ViewId::Deadlines if counts.deadlines_due > 0 => Some((counts.deadlines_due, true)),
                 _ => None,
             }
         };
         for (i, v) in ViewId::fixed().into_iter().enumerate() {
-            if i == 1 || i == 5 {
+            if i == 1 || i == 6 {
                 items.push(div().h(px(10.)).into_any_element());
             }
             let count = fixed_count(&v);
@@ -704,11 +718,12 @@ impl MainView {
                 ViewId::Upcoming => "Upcoming".into(),
                 ViewId::Anytime => "Anytime".into(),
                 ViewId::Someday => "Someday".into(),
+                ViewId::Deadlines => "Deadlines".into(),
                 ViewId::Logbook => "Logbook".into(),
                 _ => "Trash".into(),
             };
             items.push(
-                self.sidebar_item(("fixed", i), Icon::new(view_icon(&v)).text_color(accent(&v)), title, v, count, cx)
+                self.sidebar_item(("fixed", i), view_icon_el(&v).text_color(accent(&v)), title, v, count, cx)
                     .into_any_element(),
             );
         }
@@ -973,7 +988,7 @@ impl MainView {
                 let p = snap.project_progress.get(id).copied().unwrap_or_default();
                 progress_ring(p.done, p.total, px(22.), accent(&route), theme.muted_foreground).into_any_element()
             }
-            other => Icon::new(view_icon(other)).size(px(22.)).text_color(accent(other)).into_any_element(),
+            other => view_icon_el(other).size(px(22.)).text_color(accent(other)).into_any_element(),
         };
 
         let subtitle: Option<String> = match &route {
@@ -1004,7 +1019,7 @@ impl MainView {
         .size_full();
 
         let editing = self.state.read(cx).settings.editing;
-        let can_add = editing && !matches!(route, ViewId::Logbook | ViewId::Trash | ViewId::Search(_));
+        let can_add = editing && !matches!(route, ViewId::Logbook | ViewId::Trash | ViewId::Deadlines | ViewId::Search(_));
         let add_button = Button::new("add-todo")
             .ghost()
             .icon(IconName::Plus)
@@ -1584,6 +1599,7 @@ fn empty_message(route: &ViewId) -> &'static str {
         ViewId::Today => "Nothing for today",
         ViewId::Upcoming => "Nothing scheduled",
         ViewId::Logbook => "Logbook is empty",
+        ViewId::Deadlines => "No deadlines",
         ViewId::Trash => "Trash is empty",
         ViewId::Search(_) => "No matches",
         _ => "No to-dos",

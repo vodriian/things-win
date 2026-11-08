@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+  <!-- Own drawing: a pole with a waving pennant, for the Deadlines list. -->
+  <rect x="4" y="2.5" width="2.2" height="19" rx="1.1"/>
+  <path d="M6.6 3.6c2.4-1.1 4.7-1.1 7 0 2.1 1 4.2 1.1 6.4.3.5-.2 1 .2 1 .7v8.7c0 .4-.2.7-.6.8-2.4.9-4.7.8-7.1-.3-2.2-1-4.4-1-6.7 0V3.6z"/>
+</svg>
