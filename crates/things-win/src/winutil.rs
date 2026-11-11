@@ -19,8 +19,11 @@ pub fn hwnd_of(window: &Window) -> Option<isize> {
 #[cfg(windows)]
 mod imp {
     use windows_sys::Win32::{
-        Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HWND},
-        System::Threading::CreateMutexW,
+        Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, WAIT_OBJECT_0},
+        System::Threading::{
+            CreateEventW, CreateMutexW, EVENT_MODIFY_STATE, INFINITE, OpenEventW, SetEvent,
+            WaitForSingleObject,
+        },
         UI::WindowsAndMessaging::{
             FindWindowW, IsIconic, SW_HIDE, SW_RESTORE, SW_SHOW, SetForegroundWindow, ShowWindow,
         },
@@ -71,6 +74,44 @@ mod imp {
             true
         }
     }
+
+    const QUIT_EVENT: &str = "Local\\ThingsWin.Quit";
+
+    /// Asks a running instance to quit (`things-win --quit`, used by the
+    /// installer before replacing the exe). Returns false if none is running.
+    pub fn request_quit() -> bool {
+        let name = wide(QUIT_EVENT);
+        unsafe {
+            let event = OpenEventW(EVENT_MODIFY_STATE, 0, name.as_ptr());
+            if event.is_null() {
+                return false;
+            }
+            SetEvent(event);
+            CloseHandle(event);
+            true
+        }
+    }
+
+    /// Fires once when another process calls [`request_quit`].
+    pub fn quit_requests() -> async_channel::Receiver<()> {
+        let (tx, rx) = async_channel::bounded(1);
+        let name = wide(QUIT_EVENT);
+        let event = unsafe { CreateEventW(std::ptr::null(), 0, 0, name.as_ptr()) };
+        if event.is_null() {
+            return rx;
+        }
+        // HANDLE is a raw pointer; pass it to the thread as an integer.
+        let event = event as usize;
+        std::thread::Builder::new()
+            .name("quit-listener".into())
+            .spawn(move || {
+                if unsafe { WaitForSingleObject(event as HANDLE, INFINITE) } == WAIT_OBJECT_0 {
+                    let _ = tx.send_blocking(());
+                }
+            })
+            .ok();
+        rx
+    }
 }
 
 #[cfg(windows)]
@@ -82,6 +123,12 @@ mod imp {
     pub fn show(_: isize) {}
     pub fn acquire_single_instance() -> bool {
         true
+    }
+    pub fn request_quit() -> bool {
+        false
+    }
+    pub fn quit_requests() -> async_channel::Receiver<()> {
+        async_channel::bounded(1).1
     }
 }
 

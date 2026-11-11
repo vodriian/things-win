@@ -15,6 +15,7 @@ use gpui_kit::{
         ActiveTheme as _, Icon, Sizable as _, TitleBar,
         button::{Button, ButtonVariants as _},
         menu::DropdownMenu as _,
+        text::TextView,
         h_flex,
         input::{Input, InputEvent, InputState},
         v_flex,
@@ -30,6 +31,8 @@ use things_core::{
     sync::Phase,
     views::{self, Counts, SectionKind},
 };
+
+use gpui_kit::base::SelectableText;
 
 use crate::app_state::AppState;
 
@@ -1117,7 +1120,7 @@ impl MainView {
                                 .pt_1()
                                 .text_sm()
                                 .text_color(theme.muted_foreground)
-                                .child(linkified("project-notes", &n, theme.link)),
+                                .child(notes_view("project-notes", &n)),
                         )
                     }),
             )
@@ -1354,7 +1357,10 @@ impl MainView {
                                     .text_sm()
                                     .when(task.kind == TaskKind::Project, |s| s.font_weight(FontWeight::SEMIBOLD))
                                     .when(closed, |s| s.text_color(theme.muted_foreground).line_through())
-                                    .child(title_text),
+                                    .when(!expanded, |s| s.child(title_text.clone()))
+                                    .when(expanded, |s| {
+                                        s.child(SelectableText::new(SharedString::from(format!("title-{id}")), title_text.clone()))
+                                    }),
                             ),
                     )
                     .when_some(subtitle.filter(|_| !expanded), |s, sub| {
@@ -1405,7 +1411,7 @@ impl MainView {
             Some(notes) => div()
                 .text_sm()
                 .text_color(theme.foreground.opacity(0.85))
-                .child(linkified(SharedString::from(format!("notes-{}", task.id)), notes, theme.link))
+                .child(notes_view(SharedString::from(format!("notes-{}", task.id)), notes))
                 .into_any_element(),
             None => div().min_h(px(40.)).text_sm().text_color(muted.opacity(0.6)).child("Notes").into_any_element(),
         });
@@ -1716,27 +1722,62 @@ fn link_ranges(text: &str) -> Vec<Range<usize>> {
     out
 }
 
-/// Text with clickable links.
-fn linkified(id: impl Into<ElementId>, text: &str, link: Hsla) -> InteractiveText {
-    let text: SharedString = text.to_owned().into();
-    let ranges = link_ranges(&text);
-    let highlights = ranges.iter().map(|r| {
-        (
-            r.clone(),
-            HighlightStyle {
-                color: Some(link),
-                underline: Some(UnderlineStyle { thickness: px(1.), color: Some(link), wavy: false }),
-                ..Default::default()
-            },
-        )
-    });
-    let styled = StyledText::new(text.clone()).with_highlights(highlights.collect::<Vec<_>>());
-    let urls: Vec<String> = ranges.iter().map(|r| text[r.clone()].to_string()).collect();
-    InteractiveText::new(id, styled).on_click(ranges, move |ix, _, cx| {
-        if let Some(url) = urls.get(ix) {
-            cx.open_url(url);
+/// Notes as selectable, copyable text with clickable links. Things formats
+/// notes as Markdown, so they're rendered that way.
+fn notes_view(id: impl Into<ElementId>, text: &str) -> TextView {
+    TextView::markdown(id, notes_markdown(text)).selectable(true)
+}
+
+/// Prepares plain notes for the Markdown renderer: every line break is kept
+/// (Markdown would otherwise join lines) and bare URLs become links.
+fn notes_markdown(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 16);
+    let mut last = 0;
+    for r in link_ranges(text) {
+        let before = &text[last..r.start];
+        out.push_str(before);
+        // Already a Markdown link target or autolink: leave it alone.
+        let wrapped = before.ends_with('(') || before.ends_with('<');
+        if wrapped {
+            out.push_str(&text[r.clone()]);
+        } else {
+            out.push('<');
+            out.push_str(&text[r.clone()]);
+            out.push('>');
         }
-    })
+        last = r.end;
+    }
+    out.push_str(&text[last..]);
+
+    // Keep single line breaks: a trailing backslash is a Markdown hard break.
+    // Only between two ordinary text lines; before a blank line, list item,
+    // heading or quote it would show up as a literal backslash.
+    let starts_block = |line: &str| {
+        let t = line.trim_start();
+        t.is_empty()
+            || t.starts_with("- ")
+            || t.starts_with("* ")
+            || t.starts_with("+ ")
+            || t.starts_with('#')
+            || t.starts_with('>')
+            || t.split_once(['.', ')']).is_some_and(|(n, rest)| {
+                !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) && rest.starts_with(' ')
+            })
+    };
+    let normalized = out.replace("\r\n", "\n");
+    let lines: Vec<&str> = normalized.split('\n').collect();
+    let mut result = String::with_capacity(normalized.len() + lines.len());
+    for (i, line) in lines.iter().enumerate() {
+        result.push_str(line);
+        if let Some(next) = lines.get(i + 1) {
+            let heading = line.trim_start().starts_with('#');
+            if !line.trim().is_empty() && !heading && !starts_block(next) {
+                result.push('\\');
+            }
+            result.push('\n');
+        }
+    }
+    result
 }
 
 #[cfg(test)]
@@ -1760,5 +1801,30 @@ mod tests {
         assert_eq!(fmt_day(today + chrono::Duration::days(1), today), "Tomorrow");
         assert_eq!(fmt_day(NaiveDate::from_ymd_opt(2026, 12, 25).unwrap(), today), "Dec 25");
         assert_eq!(fmt_day(NaiveDate::from_ymd_opt(2027, 1, 2).unwrap(), today), "Jan 2, 2027");
+    }
+}
+
+#[cfg(test)]
+mod notes_tests {
+    use super::notes_markdown;
+
+    #[test]
+    fn line_breaks_are_kept_between_text_lines() {
+        assert_eq!(notes_markdown("one\ntwo\r\nthree"), "one\\\ntwo\\\nthree");
+    }
+
+    #[test]
+    fn no_stray_backslashes_around_blocks() {
+        assert_eq!(notes_markdown("intro\n\npara"), "intro\n\npara");
+        assert_eq!(notes_markdown("list:\n- a\n- b"), "list:\n- a\n- b");
+        assert_eq!(notes_markdown("# Title\ntext"), "# Title\ntext");
+        assert_eq!(notes_markdown("steps\n1. one\n2) two"), "steps\n1. one\n2) two");
+    }
+
+    #[test]
+    fn bare_urls_become_links_but_markdown_links_are_left_alone() {
+        assert_eq!(notes_markdown("Draft: https://example.com/notes."), "Draft: <https://example.com/notes>.");
+        assert_eq!(notes_markdown("[doc](https://x.y/z)"), "[doc](https://x.y/z)");
+        assert_eq!(notes_markdown("<https://x.y>"), "<https://x.y>");
     }
 }

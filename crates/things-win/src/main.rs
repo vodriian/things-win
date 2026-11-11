@@ -44,6 +44,10 @@ fn init_logging() -> Option<tracing_appender::non_blocking::WorkerGuard> {
 }
 
 fn main() {
+    if std::env::args().any(|a| a == "--quit") {
+        winutil::request_quit();
+        return;
+    }
     if !winutil::acquire_single_instance() {
         return;
     }
@@ -77,6 +81,15 @@ fn main() {
                 }
                 Err(e) => tracing::error!("tray icon unavailable: {e:#}"),
             }
+            let quit_requests = winutil::quit_requests();
+            cx.spawn(async move |cx| {
+                if quit_requests.recv().await.is_ok() {
+                    tracing::info!("quit requested by another process");
+                    cx.update(quit);
+                }
+            })
+            .detach();
+
             update_tray_tooltip(&state, cx);
             cx.observe(&state, |state, cx| update_tray_tooltip(&state, cx)).detach();
 

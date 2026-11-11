@@ -53,6 +53,28 @@ cargo build --release -p things-win
 The app is `target\release\things-win.exe`. Run it with `--demo` to try the
 UI on sample data without an account.
 
+## Install and update
+
+```bash
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+```
+
+This builds the release exe and installs it for your user (no admin
+rights), in `%LOCALAPPDATA%\Programs\ThingsWin`, with a Start menu shortcut,
+a desktop shortcut (`-NoDesktopShortcut` skips it) and an entry in
+**Settings > Apps**. Run the same command again after changing the code: it
+closes the running app (`things-win --quit`), replaces the exe and restarts it
+in the tray. `-NoBuild` installs the existing build.
+
+Uninstall from **Settings > Apps**, or:
+
+```bash
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Uninstall
+```
+
+Uninstalling keeps your data and sign-in. Sign out in the app first to
+remove them.
+
 ## Keyboard
 
 | Keys | Action |
