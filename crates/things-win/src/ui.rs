@@ -541,7 +541,21 @@ impl MainView {
         }
     }
 
+    /// True while one of the text fields has focus.
+    fn typing(&self, window: &Window, cx: &App) -> bool {
+        [&self.search, &self.email, &self.password]
+            .into_iter()
+            .chain(self.new_todo.as_ref().map(|(input, _)| input))
+            .any(|input| input.focus_handle(cx).is_focused(window))
+    }
+
     fn toggle_expand(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Space is bound to this for the list; in a text field it must type a
+        // space. Propagating leaves the key unhandled, so the field gets it.
+        if self.typing(window, cx) {
+            cx.propagate();
+            return;
+        }
         let Some(selected) = self.selected.clone() else {
             self.select_first(cx);
             return;
@@ -1636,17 +1650,20 @@ fn checkbox(status: Status, border: Hsla, bg: Hsla) -> Div {
 /// A project progress ring drawn as a circle that fills as items complete.
 fn progress_ring(done: usize, total: usize, size: Pixels, color: Hsla, track: Hsla) -> Div {
     let fraction = if total == 0 { 0.0 } else { done as f32 / total as f32 };
-    let inner = size * 0.55 * fraction.sqrt().max(if done > 0 { 0.25 } else { 0.0 });
+    // Layout snaps to whole pixels, so a fractional dot size leaves an uneven
+    // gap and the dot sits off-center. Size the dot through a whole-pixel
+    // padding instead: the gap is then the same on every side.
+    let inside = f32::from(size) - 4.0; // inside the 2px border
+    let dot = inside * 0.72 * fraction.sqrt().max(0.25);
+    let gap = ((inside - dot) / 2.0).round().max(1.0);
     div()
         .size(size)
         .flex_shrink_0()
         .rounded_full()
         .border_2()
         .border_color(if total == 0 { track.opacity(0.6) } else { color })
-        .flex()
-        .items_center()
-        .justify_center()
-        .when(done > 0, |s| s.child(div().size(inner).rounded_full().bg(color)))
+        .p(px(gap))
+        .when(done > 0, |s| s.child(div().size_full().rounded_full().bg(color)))
 }
 
 /// A color emoji glyph (Things uses ⭐ and 🌙 for Today and This Evening).
