@@ -4,6 +4,13 @@
 *.db
 *.db-wal
 *.db-shm
+*.log
+.env
+.env.*
+
+# OS clutter
+.DS_Store
+Thumbs.db
 
 # Machine-specific Claude Code permissions
 /.claude/settings.local.json

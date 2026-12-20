@@ -1,6 +1,6 @@
 [package]
 name = "things-cloud"
-description = "Things Cloud protocol: wire types, IDs, notes and an async read client"
+description = "Things Cloud protocol: wire types, IDs, notes and an async client"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -1,6 +1,6 @@
 [package]
 name = "things-win"
-description = "Things 3 client for Windows (read-only v1)"
+description = "Personal Things 3 client for Windows"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
